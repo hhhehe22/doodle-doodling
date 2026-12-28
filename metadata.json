@@ -1,0 +1,6 @@
+{
+  "name": "Doodle Doodling",
+  "description": "Let's keep their pencils moving. Process-oriented art and SEL feedback companion for elementary teachers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

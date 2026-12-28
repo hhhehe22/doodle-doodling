@@ -3,6 +3,7 @@ import { ExternalLink, X } from 'lucide-react';
 import { AnalyzeTab } from './components/AnalyzeTab';
 import { GuideModal } from './components/GuideModal';
 import { Header } from './components/Header';
+import { HomeView } from './components/HomeView';
 import { TeacherWallTab } from './components/TeacherWallTab';
 import { TimelineTab } from './components/TimelineTab';
 import {
@@ -30,10 +31,26 @@ interface ToastState {
   link?: { label: string; href: string };
 }
 
+const SKIP_HOME_KEY = 'dd_skip_home_to_analyze';
+
+function readSkipHomePreference(): boolean {
+  try {
+    return localStorage.getItem(SKIP_HOME_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => detectInitialLanguage());
-  const [activeTab, setActiveTab] = useState<TabId>('analyze');
+  const [skipHomeToAnalyze, setSkipHomeToAnalyze] = useState<boolean>(() =>
+    readSkipHomePreference()
+  );
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    readSkipHomePreference() ? 'analyze' : 'home'
+  );
   const [resetSignal] = useState(0);
+  const [autoSampleNonce, setAutoSampleNonce] = useState(0);
   const [prefillTarget, setPrefillTarget] = useState<{
     code: string;
     gradeGroup: GradeGroup;
@@ -108,6 +125,24 @@ export default function App() {
   const handleSaveInviteCode = (nextCode: string) => {
     setInviteCode(nextCode);
     saveInviteCode(nextCode);
+  };
+
+  const handleToggleSkipHome = (next: boolean) => {
+    setSkipHomeToAnalyze(next);
+    try {
+      if (next) {
+        localStorage.setItem(SKIP_HOME_KEY, 'true');
+      } else {
+        localStorage.removeItem(SKIP_HOME_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleTrySampleFromHome = () => {
+    setAutoSampleNonce(Date.now());
+    setActiveTab('analyze');
   };
 
   const normalizeRelayWallPosts = useCallback((rawList: unknown[]): WallPost[] => {
@@ -320,6 +355,19 @@ export default function App() {
       {/* Single pure white main sheet max-width 1120px attached seamlessly to active tab */}
       <div className="mx-auto max-w-[1120px] px-4 sm:px-6">
         <main className="paper-sheet overflow-hidden rounded-b-[10px] rounded-tr-[10px]">
+          {activeTab === 'home' && (
+            <HomeView
+              language={language}
+              timelineEntries={timelineEntries}
+              hasByokKey={Boolean(userApiKey.trim())}
+              hasInviteCode={Boolean(inviteCode.trim())}
+              skipHomeToAnalyze={skipHomeToAnalyze}
+              onToggleSkipHome={handleToggleSkipHome}
+              onNavigateTab={setActiveTab}
+              onTrySample={handleTrySampleFromHome}
+              onOpenGuide={() => setGuideOpen(true)}
+            />
+          )}
           {activeTab === 'analyze' && (
             <AnalyzeTab
               language={language}
@@ -328,6 +376,7 @@ export default function App() {
               hasServerKey={hasServerKey}
               resetSignal={resetSignal}
               prefillTarget={prefillTarget}
+              autoSampleNonce={autoSampleNonce}
               onSaveEntry={handleSaveTimelineEntry}
               onRequireKeyGuide={() => setGuideOpen(true)}
               onToast={showToast}

@@ -1,6 +1,6 @@
 export type Language = 'ko' | 'en' | 'ja';
 
-export type TabId = 'analyze' | 'timeline' | 'wall';
+export type TabId = 'home' | 'analyze' | 'timeline' | 'wall';
 
 export type GradeGroup = 'lower' | 'upper';
 

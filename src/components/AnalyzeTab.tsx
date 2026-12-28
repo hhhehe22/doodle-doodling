@@ -40,6 +40,7 @@ interface AnalyzeTabProps {
   hasServerKey: boolean;
   resetSignal: number;
   prefillTarget?: { code: string; gradeGroup: GradeGroup; nonce: number } | null;
+  autoSampleNonce?: number;
   onSaveEntry: (entry: TimelineEntry) => boolean;
   onRequireKeyGuide: () => void;
   onToast: (message: string, link?: { label: string; href: string }) => void;
@@ -68,6 +69,7 @@ export function AnalyzeTab({
   hasServerKey,
   resetSignal,
   prefillTarget,
+  autoSampleNonce = 0,
   onSaveEntry,
   onRequireKeyGuide,
   onToast,
@@ -157,6 +159,18 @@ export function AnalyzeTab({
       setJustSaved(false);
     }
   }, [prefillTarget]);
+
+  const prevAutoSampleRef = useRef(0);
+  useEffect(() => {
+    if (autoSampleNonce > 0 && autoSampleNonce !== prevAutoSampleRef.current) {
+      prevAutoSampleRef.current = autoSampleNonce;
+      const firstSample = SAMPLE_ARTWORKS[0];
+      if (firstSample) {
+        handleLoadSample(firstSample);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSampleNonce]);
 
   const handleLoadSample = (sample: SampleArtwork) => {
     setSelectedSampleId(sample.id);

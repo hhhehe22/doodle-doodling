@@ -194,6 +194,44 @@ export interface Translations {
     inviteStatusInvalid: string;
     inviteStatusError: string;
   };
+  home: {
+    tabLabel: string;
+    heroLine1: string;
+    heroLine2: string;
+    heroLine3: string;
+    heroSubtitle: string;
+    ctaStart: string;
+    ctaSample: string;
+    previewPraiseTitle: string;
+    previewPraiseBullet1: string;
+    previewPraiseBullet2: string;
+    previewSelTitle: string;
+    previewSelBullet1: string;
+    previewSelBullet2: string;
+    card1Desc: string;
+    card2Desc: string;
+    card3Desc: string;
+    badgeByokConnected: string;
+    badgeInviteConnected: string;
+    badgeTrialAvailable: string;
+    badgeTimelineCount: (students: number, records: number) => string;
+    badgeWallLive: string;
+    badgeWallDemo: string;
+    step1Title: string;
+    step1Desc: string;
+    step2Title: string;
+    step2Desc: string;
+    step3Title: string;
+    step3Desc: string;
+    trustTheoryTitle: string;
+    trustTheoryBody: string;
+    trustTheoryLink: string;
+    trustSafetyTitle: string;
+    trustSafetyBody: string;
+    trustSafetyBadge: string;
+    footerAiSettings: string;
+    footerSkipHome: string;
+  };
   common: {
     close: string;
     copiedToast: string;
@@ -419,6 +457,44 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       inviteStatusInvalid: '불일치 · 초대 코드를 다시 확인해 주세요.',
       inviteStatusError: '중계 서버에 연결하지 못했어요. URL과 네트워크를 확인해 주세요.',
     },
+    home: {
+      tabLabel: '홈',
+      heroLine1: '그리다 멈춘',
+      heroLine2: '아이의 연필이,',
+      heroLine3: '다시 움직이도록.',
+      heroSubtitle: '미술 비전공 초등 교사를 위한\n과정 중심 관찰 · 발문 보조 도구',
+      ctaStart: '작품 분석 시작하기',
+      ctaSample: '샘플로 체험하기',
+      previewPraiseTitle: '과정 칭찬',
+      previewPraiseBullet1: '지우고 다시 시도한 흔적 인정',
+      previewPraiseBullet2: '형태보다 이야기 중심',
+      previewSelTitle: 'SEL 질문',
+      previewSelBullet1: '그릴 때 어떤 기분이었는지',
+      previewSelBullet2: '다음엔 무엇을 더하고 싶니',
+      card1Desc: '사진과 메모로 발문 4종 생성',
+      card2Desc: '익명 폴더에 작품과 감정 누적',
+      card3Desc: '교사와 현장 순간 나누기',
+      badgeByokConnected: '개인 키 연결됨',
+      badgeInviteConnected: '초대 코드 연결됨',
+      badgeTrialAvailable: '체험 가능',
+      badgeTimelineCount: (students, records) => `학생 ${students}명 · 기록 ${records}건`,
+      badgeWallLive: '실시간 연동',
+      badgeWallDemo: '데모 미리보기',
+      step1Title: '찍고',
+      step1Desc: '메타데이터 자동 제거',
+      step2Title: '살피고',
+      step2Desc: '감정·과정 흔적 체크',
+      step3Title: '건네다',
+      step3Desc: '공감 발문 복사·저장',
+      trustTheoryTitle: '이론적 근거',
+      trustTheoryBody: '로웬펠드 · 스튜디오 사고습관 · CASEL SEL',
+      trustTheoryLink: '이론 아카이브 열람',
+      trustSafetyTitle: '안심 설계 · 비진단 원칙',
+      trustSafetyBody: '브라우저 로컬 저장 · EXIF 자동 제거',
+      trustSafetyBadge: '교육적 관찰·대화 보조 도구입니다.',
+      footerAiSettings: 'AI 연결 설정',
+      footerSkipHome: '다음부터 바로 작품 분석 열기',
+    },
     common: {
       close: '닫기',
       copiedToast: '클립보드에 복사했어요.',
@@ -642,6 +718,44 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       inviteStatusInvalid: 'Mismatch · Please check your invite code.',
       inviteStatusError: 'Could not reach relay server. Check URL and network.',
     },
+    home: {
+      tabLabel: 'Home',
+      heroLine1: 'Let’s keep',
+      heroLine2: 'their pencils',
+      heroLine3: 'moving.',
+      heroSubtitle: 'Process-centered observation & dialogue aid\nfor generalist elementary teachers',
+      ctaStart: 'Start Analyzing',
+      ctaSample: 'Try with Sample',
+      previewPraiseTitle: 'Process Praise',
+      previewPraiseBullet1: 'Recognizes erasing & retrying',
+      previewPraiseBullet2: 'Story over perfection',
+      previewSelTitle: 'SEL Question',
+      previewSelBullet1: 'How did it feel to draw this?',
+      previewSelBullet2: 'What would you add next?',
+      card1Desc: 'Generate 4 prompts from photo & note',
+      card2Desc: 'Track artworks & emotions anonymously',
+      card3Desc: 'Share real classroom moments',
+      badgeByokConnected: 'Personal key ready',
+      badgeInviteConnected: 'Invite code ready',
+      badgeTrialAvailable: 'Ready to try',
+      badgeTimelineCount: (students, records) => `${students} students · ${records} records`,
+      badgeWallLive: 'Live sync',
+      badgeWallDemo: 'Demo preview',
+      step1Title: 'Capture',
+      step1Desc: 'Auto-strip EXIF metadata',
+      step2Title: 'Observe',
+      step2Desc: 'Check emotion & process traces',
+      step3Title: 'Respond',
+      step3Desc: 'Copy & save warm prompts',
+      trustTheoryTitle: 'Pedagogical Grounding',
+      trustTheoryBody: 'Lowenfeld · Studio Habits of Mind · CASEL SEL',
+      trustTheoryLink: 'Open Theory Archive',
+      trustSafetyTitle: 'Safe & Non-Clinical Design',
+      trustSafetyBody: 'Browser-local storage · Auto EXIF removal',
+      trustSafetyBadge: 'Educational observation & dialogue aid.',
+      footerAiSettings: 'AI Connection Settings',
+      footerSkipHome: 'Skip straight to Analyze next time',
+    },
     common: {
       close: 'Close',
       copiedToast: 'Copied to clipboard.',
@@ -864,6 +978,44 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       inviteStatusDisabled: 'オフ · 現在、管理者体験モードは停止中です。',
       inviteStatusInvalid: '不一致 · 招待コードをもう一度ご確認ください。',
       inviteStatusError: '中継サーバーに接続できませんでした。URLと通信をご確認ください。',
+    },
+    home: {
+      tabLabel: 'ホーム',
+      heroLine1: '描き止まった子の',
+      heroLine2: '鉛筆が、また',
+      heroLine3: '動き出すように。',
+      heroSubtitle: '図工が専門でない小学校教員のための\n過程中心の観察・声かけ補助ツール',
+      ctaStart: '作品分析を始める',
+      ctaSample: 'サンプルで体験',
+      previewPraiseTitle: '過程のほめ言葉',
+      previewPraiseBullet1: '消して描き直した跡を認める',
+      previewPraiseBullet2: '形の上手さより物語を中心に',
+      previewSelTitle: 'SELの問いかけ',
+      previewSelBullet1: '描いている時の気持ちを聞く',
+      previewSelBullet2: '次は何を足してみたいかな',
+      card1Desc: '写真とメモから声かけ4種を作成',
+      card2Desc: '匿名フォルダで作品と感情を蓄積',
+      card3Desc: '先生同士で授業の瞬間を共有',
+      badgeByokConnected: '個人キー接続中',
+      badgeInviteConnected: '招待コード接続中',
+      badgeTrialAvailable: '体験可能',
+      badgeTimelineCount: (students, records) => `児童 ${students}名 · 記録 ${records}件`,
+      badgeWallLive: 'リアルタイム連携',
+      badgeWallDemo: 'デモプレビュー',
+      step1Title: '撮って',
+      step1Desc: 'メタデータを自動削除',
+      step2Title: '見つめて',
+      step2Desc: '感情・過程の跡をチェック',
+      step3Title: '届ける',
+      step3Desc: '共感の声かけをコピー・保存',
+      trustTheoryTitle: '理論的根拠',
+      trustTheoryBody: 'ローウェンフェルド · スタジオの思考習慣 · CASEL SEL',
+      trustTheoryLink: '理論アーカイブを開く',
+      trustSafetyTitle: '安心設計 · 非診断の原則',
+      trustSafetyBody: 'ブラウザ内保存 · EXIF自動削除',
+      trustSafetyBadge: '教育的観察・対話の補助ツールです。',
+      footerAiSettings: 'AI接続設定',
+      footerSkipHome: '次回から直接「作品分析」を開く',
     },
     common: {
       close: '閉じる',

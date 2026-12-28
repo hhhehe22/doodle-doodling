@@ -18,6 +18,7 @@ import {
 import { DEMO_GROWTH_SUMMARY, DEMO_STUDENT_CODE } from '../data/samples';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { GradeGroup, GrowthSummaryResult, Language, TimelineEntry } from '../types';
+import { runGrowthSummary } from '../utils/aiClient';
 import {
   buildTimelineCsv,
   parseImportedTimelineJson,
@@ -29,6 +30,7 @@ interface TimelineTabProps {
   language: Language;
   entries: TimelineEntry[];
   userApiKey: string;
+  hasServerKey: boolean;
   onDeleteEntry: (id: string) => void;
   onUpdateEntry: (id: string, nextNote: string) => void;
   onImportEntries: (entries: TimelineEntry[]) => void;
@@ -54,6 +56,7 @@ export function TimelineTab({
   language,
   entries,
   userApiKey,
+  hasServerKey,
   onDeleteEntry,
   onUpdateEntry,
   onImportEntries,
@@ -170,39 +173,44 @@ export function TimelineTab({
     setSummaryError(null);
     setIsSummarizing(true);
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (userApiKey.trim()) {
-        headers['x-gemini-api-key'] = userApiKey.trim();
-      }
-
-      const response = await fetch('/api/growth-summary', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          language,
-          studentCode: folder.code,
-          entries: folder.entries.map((e) => ({
-            date: e.date,
-            gradeGroup: e.gradeGroup,
-            emotions: e.emotions,
-            processTraces: e.processTraces,
-            teacherNote: e.teacherNote,
-            processPraise: e.analysis.process_praise,
-            nextStep: e.analysis.next_step,
-          })),
-        }),
+      const outcome = await runGrowthSummary({
+        language,
+        studentCode: folder.code,
+        entries: folder.entries.map((e) => ({
+          date: e.date,
+          gradeGroup: e.gradeGroup,
+          emotions: e.emotions,
+          processTraces: e.processTraces,
+          teacherNote: e.teacherNote,
+          processPraise: e.analysis.process_praise,
+          nextStep: e.analysis.next_step,
+        })),
+        userApiKey,
+        hasServerKey,
       });
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (data.code === 'NO_API_KEY') {
+      if (!outcome.ok || !outcome.data) {
+        if (outcome.code === 'NO_API_KEY') {
           setSummaryError(t.analyze.errorNoKey);
           onRequireKeyGuide();
           return;
         }
-        if (data.code === 'INVALID_API_KEY') {
+        if (outcome.code === 'INVALID_API_KEY') {
           setSummaryError(t.analyze.errorInvalidKey);
           onRequireKeyGuide();
+          return;
+        }
+        if (outcome.code === 'RELAY_DISABLED') {
+          setSummaryError(t.analyze.errorRelayDisabled);
+          return;
+        }
+        if (outcome.code === 'INVALID_INVITE_CODE') {
+          setSummaryError(t.analyze.errorInvalidInviteCode);
+          onRequireKeyGuide();
+          return;
+        }
+        if (outcome.code === 'QUOTA_EXCEEDED') {
+          setSummaryError(t.analyze.errorQuota);
           return;
         }
         setSummaryError(t.analyze.errorGeneric);
@@ -211,7 +219,7 @@ export function TimelineTab({
 
       setSummaryByCode((prev) => ({
         ...prev,
-        [folder.code]: data.summary as GrowthSummaryResult,
+        [folder.code]: outcome.data!,
       }));
     } catch {
       setSummaryError(t.analyze.errorGeneric);

@@ -5,8 +5,14 @@ import { GuideModal } from './components/GuideModal';
 import { Header } from './components/Header';
 import { TeacherWallTab } from './components/TeacherWallTab';
 import { TimelineTab } from './components/TimelineTab';
+import {
+  getEffectiveRelayUrl,
+  getInviteCode,
+  postToRelay,
+  saveInviteCode,
+} from './config/relayConfig';
 import { TRANSLATIONS } from './i18n/translations';
-import type { GradeGroup, Language, TabId, TimelineEntry, WallPost } from './types';
+import type { GradeGroup, Language, TabId, TimelineEntry, WallCategory, WallPost } from './types';
 import {
   clearAllUserData,
   detectInitialLanguage,
@@ -37,11 +43,15 @@ export default function App() {
 
   const [hasServerKey, setHasServerKey] = useState(false);
   const [userApiKey, setUserApiKey] = useState<string>(() => getUserApiKey());
+  const [inviteCode, setInviteCode] = useState<string>(() => getInviteCode());
+  const [relayNonce, setRelayNonce] = useState(0);
 
   const [timelineEntries, setTimelineEntries] = useState<TimelineEntry[]>(() =>
     loadTimelineEntries(detectInitialLanguage())
   );
   const [wallPosts, setWallPosts] = useState<WallPost[]>(() => wallService.loadPosts());
+  const [wallMode, setWallMode] = useState<'live' | 'demo'>('demo');
+  const [isLoadingWall, setIsLoadingWall] = useState(false);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -95,6 +105,78 @@ export default function App() {
     saveUserApiKey(nextKey);
   };
 
+  const handleSaveInviteCode = (nextCode: string) => {
+    setInviteCode(nextCode);
+    saveInviteCode(nextCode);
+  };
+
+  const normalizeRelayWallPosts = useCallback((rawList: unknown[]): WallPost[] => {
+    const validCategories = new Set<Exclude<WallCategory, 'all'>>(['stuck', 'prompts', 'ideas']);
+    return rawList
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item, idx) => {
+        const rawCat = String(item.category || 'prompts');
+        const category: Exclude<WallCategory, 'all'> = validCategories.has(
+          rawCat as Exclude<WallCategory, 'all'>
+        )
+          ? (rawCat as Exclude<WallCategory, 'all'>)
+          : 'prompts';
+        const rawTime =
+          typeof item.createdAt === 'number'
+            ? item.createdAt
+            : typeof item.timestamp === 'string'
+              ? Date.parse(item.timestamp) || Date.now() - idx
+              : Date.now() - idx;
+        return {
+          id: String(item.id || `relay-${idx}-${rawTime}`),
+          category,
+          author: typeof item.author === 'string' ? item.author : '',
+          tag: typeof item.tag === 'string' ? item.tag : '',
+          content: typeof item.content === 'string' ? item.content.slice(0, 500) : '',
+          color: 'mustard' as const,
+          cheers: typeof item.cheers === 'number' ? item.cheers : Number(item.cheers) || 0,
+          cheered: false,
+          createdAt: rawTime,
+          isSeed: false,
+        };
+      })
+      .filter((p) => p.content.trim().length > 0)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, []);
+
+  const fetchLiveWallPosts = useCallback(async () => {
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) {
+      setWallMode('demo');
+      setWallPosts(wallService.loadPosts());
+      return;
+    }
+    setIsLoadingWall(true);
+    const res = await postToRelay<Record<string, unknown>>({ action: 'wall_list' }, relayUrl);
+    setIsLoadingWall(false);
+    const listCandidate =
+      res.data && Array.isArray(res.data.posts)
+        ? res.data.posts
+        : res.data && Array.isArray(res.data.items)
+          ? res.data.items
+          : res.data && Array.isArray(res.data.data)
+            ? res.data.data
+            : null;
+    if (res.ok && listCandidate) {
+      setWallMode('live');
+      setWallPosts(normalizeRelayWallPosts(listCandidate));
+    } else {
+      setWallMode('demo');
+      setWallPosts(wallService.loadPosts());
+    }
+  }, [normalizeRelayWallPosts]);
+
+  useEffect(() => {
+    if (activeTab === 'wall') {
+      void fetchLiveWallPosts();
+    }
+  }, [activeTab, relayNonce, fetchLiveWallPosts]);
+
   const handleSaveTimelineEntry = (entry: TimelineEntry): boolean => {
     const next = [...timelineEntries, entry].sort((a, b) => a.createdAt - b.createdAt);
     const saved = saveTimelineEntries(next);
@@ -144,9 +226,30 @@ export default function App() {
     showToast(t.timeline.clearedToast);
   };
 
-  const handleCreateWallPost = (
+  const handleCreateWallPost = async (
     draft: Omit<WallPost, 'id' | 'cheers' | 'cheered' | 'createdAt'>
-  ) => {
+  ): Promise<boolean> => {
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && wallMode === 'live') {
+      const res = await postToRelay<Record<string, unknown>>(
+        {
+          action: 'wall_post',
+          category: draft.category,
+          author: draft.author,
+          lang: language,
+          content: draft.content.slice(0, 500),
+          tag: draft.tag,
+        },
+        relayUrl
+      );
+      if (!res.ok) {
+        showToast(t.wall.wallPostFailedToast);
+        return false;
+      }
+      await fetchLiveWallPosts();
+      return true;
+    }
+
     const newPost: WallPost = {
       ...draft,
       id: `wall-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -158,9 +261,34 @@ export default function App() {
     const next = [newPost, ...wallPosts];
     setWallPosts(next);
     wallService.savePosts(next);
+    return true;
   };
 
   const handleToggleCheer = (id: string) => {
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && wallMode === 'live') {
+      setWallPosts((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, cheers: p.cheers + 1, cheered: true } : p))
+      );
+      void postToRelay<Record<string, unknown>>({ action: 'wall_cheer', id }, relayUrl).then(
+        (res) => {
+          if (!res.ok) {
+            setWallPosts((prev) =>
+              prev.map((p) =>
+                p.id === id ? { ...p, cheers: Math.max(0, p.cheers - 1), cheered: false } : p
+              )
+            );
+            showToast(t.wall.wallCheerFailedToast);
+          } else if (res.data && typeof res.data.cheers === 'number') {
+            setWallPosts((prev) =>
+              prev.map((p) => (p.id === id ? { ...p, cheers: res.data!.cheers as number } : p))
+            );
+          }
+        }
+      );
+      return;
+    }
+
     const next = wallPosts.map((p) => {
       if (p.id !== id) return p;
       const nextCheered = !p.cheered;
@@ -182,7 +310,11 @@ export default function App() {
         onChangeLanguage={setLanguage}
         onChangeTab={setActiveTab}
         onOpenGuide={() => setGuideOpen(true)}
-        hasKeyBadge={Boolean(userApiKey.trim()) || hasServerKey}
+        hasKeyBadge={
+          Boolean(userApiKey.trim()) ||
+          Boolean(getEffectiveRelayUrl() && inviteCode.trim()) ||
+          hasServerKey
+        }
       />
 
       {/* Single pure white main sheet max-width 1120px attached seamlessly to active tab */}
@@ -193,6 +325,7 @@ export default function App() {
               language={language}
               timelineEntries={timelineEntries}
               userApiKey={userApiKey}
+              hasServerKey={hasServerKey}
               resetSignal={resetSignal}
               prefillTarget={prefillTarget}
               onSaveEntry={handleSaveTimelineEntry}
@@ -205,6 +338,7 @@ export default function App() {
               language={language}
               entries={timelineEntries}
               userApiKey={userApiKey}
+              hasServerKey={hasServerKey}
               onDeleteEntry={handleDeleteTimelineEntry}
               onUpdateEntry={handleUpdateTimelineEntry}
               onImportEntries={handleImportTimelineEntries}
@@ -219,6 +353,8 @@ export default function App() {
             <TeacherWallTab
               language={language}
               posts={wallPosts}
+              wallMode={wallMode}
+              isLoadingWall={isLoadingWall}
               onCreatePost={handleCreateWallPost}
               onToggleCheer={handleToggleCheer}
               onToast={showToast}
@@ -232,7 +368,10 @@ export default function App() {
         language={language}
         hasServerKey={hasServerKey}
         userApiKey={userApiKey}
+        inviteCode={inviteCode}
         onSaveUserApiKey={handleSaveUserApiKey}
+        onSaveInviteCode={handleSaveInviteCode}
+        onRelayUrlChange={() => setRelayNonce((n) => n + 1)}
         onClose={() => setGuideOpen(false)}
         onToast={showToast}
       />

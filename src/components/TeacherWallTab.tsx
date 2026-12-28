@@ -6,7 +6,9 @@ import type { Language, StickyColor, WallCategory, WallPost } from '../types';
 interface TeacherWallTabProps {
   language: Language;
   posts: WallPost[];
-  onCreatePost: (post: Omit<WallPost, 'id' | 'cheers' | 'cheered' | 'createdAt'>) => void;
+  wallMode: 'live' | 'demo';
+  isLoadingWall: boolean;
+  onCreatePost: (post: Omit<WallPost, 'id' | 'cheers' | 'cheered' | 'createdAt'>) => Promise<boolean> | void;
   onToggleCheer: (id: string) => void;
   onToast: (message: string) => void;
 }
@@ -31,6 +33,8 @@ const FILTER_OPTIONS: WallCategory[] = ['all', 'stuck', 'prompts', 'ideas'];
 export function TeacherWallTab({
   language,
   posts,
+  wallMode,
+  isLoadingWall,
   onCreatePost,
   onToggleCheer,
   onToast,
@@ -44,37 +48,56 @@ export function TeacherWallTab({
   const [category, setCategory] = useState<Exclude<WallCategory, 'all'>>('prompts');
   const [color, setColor] = useState<StickyColor>('mustard');
   const [formError, setFormError] = useState<string | null>(null);
+  const [isPosting, setIsPosting] = useState(false);
 
   const visiblePosts =
     filter === 'all' ? posts : posts.filter((p) => p.category === filter);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!content.trim()) {
       setFormError(t.wall.emptyContentError);
       return;
     }
     setFormError(null);
-    onCreatePost({
-      category,
-      author: author.trim(),
-      tag: tag.trim(),
-      content: content.trim().slice(0, 400),
-      color,
-    });
-    setContent('');
-    setTag('');
-    onToast(t.wall.postedToast);
+    setIsPosting(true);
+    try {
+      const result = await onCreatePost({
+        category,
+        author: author.trim(),
+        tag: tag.trim(),
+        content: content.trim().slice(0, 500),
+        color,
+      });
+      if (result !== false) {
+        setContent('');
+        setTag('');
+        onToast(t.wall.postedToast);
+      }
+    } finally {
+      setIsPosting(false);
+    }
   };
 
   return (
     <div className="min-w-0">
       {/* Zone A: Page Header + Category Filter Bar */}
       <div className="zone-header px-5 py-5 sm:px-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-[24px] font-extrabold tracking-tight text-[#111111] leading-tight">
-            {t.wall.heading}
-          </h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[24px] font-extrabold tracking-tight text-[#111111] leading-tight">
+              {t.wall.heading}
+            </h1>
+            <span
+              className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-bold ${
+                wallMode === 'live'
+                  ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'border-[#CBD5E1] bg-[#FFFFFF] text-[#52606D]'
+              }`}
+            >
+              {wallMode === 'live' ? t.wall.liveWallBadge : t.wall.demoWallBadge}
+            </span>
+          </div>
           <span className="text-[12.5px] text-[#555555]">{t.wall.subtitle}</span>
         </div>
 
@@ -108,7 +131,7 @@ export function TeacherWallTab({
         <form onSubmit={handleSubmit} className="record-card space-y-3 p-4 sm:p-5">
           <textarea
             rows={2}
-            maxLength={400}
+            maxLength={500}
             value={content}
             onChange={(e) => {
               setContent(e.target.value);
@@ -175,6 +198,7 @@ export function TeacherWallTab({
 
             <button
               type="submit"
+              disabled={isPosting}
               className="btn-primary-dark inline-flex min-h-[42px] items-center gap-2 text-[13px] whitespace-nowrap"
             >
               <Send className="h-3.5 w-3.5" />
@@ -184,7 +208,11 @@ export function TeacherWallTab({
         </form>
 
         {/* Memo Card Grid */}
-        {visiblePosts.length === 0 ? (
+        {isLoadingWall && posts.length === 0 ? (
+          <div className="record-card p-8 text-center text-[14.5px] font-medium text-[#555555]">
+            {t.wall.loadingWall}
+          </div>
+        ) : visiblePosts.length === 0 ? (
           <div className="record-card p-8 text-center text-[14.5px] font-medium text-[#555555]">
             {t.wall.emptyList}
           </div>
@@ -252,7 +280,9 @@ export function TeacherWallTab({
           </div>
         )}
 
-        <p className="pt-1 text-center text-[12.5px] text-[#555555]">{t.wall.syncNote}</p>
+        <p className="pt-1 text-center text-[12.5px] text-[#555555]">
+          {wallMode === 'live' ? t.wall.liveWallSyncNote : t.wall.syncNote}
+        </p>
       </div>
     </div>
   );

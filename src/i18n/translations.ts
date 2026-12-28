@@ -67,6 +67,8 @@ export interface Translations {
     savedToTimeline: string;
     errorNoKey: string;
     errorInvalidKey: string;
+    errorRelayDisabled: string;
+    errorInvalidInviteCode: string;
     errorQuota: string;
     errorGeneric: string;
   };
@@ -139,6 +141,12 @@ export interface Translations {
     emptyList: string;
     cheerLabel: string;
     syncNote: string;
+    liveWallBadge: string;
+    demoWallBadge: string;
+    liveWallSyncNote: string;
+    wallPostFailedToast: string;
+    wallCheerFailedToast: string;
+    loadingWall: string;
   };
   guide: {
     title: string;
@@ -166,8 +174,25 @@ export interface Translations {
     section3Point3: string;
     activeSourceLabel: string;
     activeSourceByok: string;
+    activeSourceRelay: string;
     activeSourceServer: string;
     activeSourceNone: string;
+    inviteTitle: string;
+    inviteBody: string;
+    inviteInputLabel: string;
+    inviteInputPlaceholder: string;
+    inviteVerifyButton: string;
+    inviteVerifying: string;
+    inviteClearButton: string;
+    inviteClearedToast: string;
+    inviteRelayUrlLabel: string;
+    inviteRelayUrlPlaceholder: string;
+    inviteRelayMissing: string;
+    inviteStatusRemaining: (remaining: number) => string;
+    inviteStatusActive: string;
+    inviteStatusDisabled: string;
+    inviteStatusInvalid: string;
+    inviteStatusError: string;
   };
   common: {
     close: string;
@@ -262,7 +287,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       savedToTimeline: '성장 기록에 저장됐어요.',
       errorNoKey: '연결된 API 키가 없어요. 개인 키를 입력하거나 프롬프트 복사 모드를 사용해 주세요.',
       errorInvalidKey: 'API 키가 올바르지 않거나 권한이 없어요. 안내 창에서 키를 다시 확인해 주세요.',
-      errorQuota: '잠시 요청 한도에 도달했어요. 잠시 후 다시 시도하거나 프롬프트 복사를 이용해 주세요.',
+      errorRelayDisabled: "현재 관리자 체험 모드가 꺼져 있습니다. 개인 API 키를 입력하거나 '프롬프트 복사' 모드를 이용해 주세요.",
+      errorInvalidInviteCode: '초대 코드가 일치하지 않습니다. 설정에서 다시 확인해 주세요.',
+      errorQuota: '오늘의 무료 체험 한도가 모두 소진되었습니다. 개인 API 키 또는 프롬프트 복사 모드를 이용해 주세요.',
       errorGeneric: '분석 중 문제가 생겼어요. 다시 시도하거나 프롬프트 복사를 이용해 주세요.',
     },
     timeline: {
@@ -338,7 +365,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       emptyContentError: '나누고 싶은 내용을 한 줄 이상 적어주세요.',
       emptyList: '이 카테고리에 아직 메모가 없어요. 첫 이야기를 남겨보세요.',
       cheerLabel: '응원',
-      syncNote: '현재는 브라우저 로컬에 저장됩니다. 추후 학교용 Google Sheets 연동 어댑터로 확장할 수 있어요.',
+      syncNote: '현재는 브라우저 로컬에 저장됩니다. 중계 서버(Google Sheets)가 연결되면 실시간 공유 담벼락으로 전환돼요.',
+      liveWallBadge: '실시간 담벼락',
+      demoWallBadge: '데모 미리보기',
+      liveWallSyncNote: 'Google Sheets 실시간 담벼락과 동기화 중입니다. (텍스트 전용)',
+      wallPostFailedToast: '담벼락 등록에 실패했어요. 잠시 후 다시 시도해 주세요.',
+      wallCheerFailedToast: '응원 반영에 실패했어요. 잠시 후 다시 시도해 주세요.',
+      loadingWall: '실시간 글을 불러오는 중...',
     },
     guide: {
       title: 'API 및 개인정보 안내',
@@ -366,8 +399,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       section3Point3: '모든 분석 결과는 교육적 관찰과 대화 보조를 위한 참고이며, 임상적·심리적 진단이 아닙니다.',
       activeSourceLabel: '현재 분석 경로',
       activeSourceByok: '개인 키(BYOK)',
+      activeSourceRelay: '초대 코드 체험 모드',
       activeSourceServer: '서버 기본 키',
       activeSourceNone: '미설정 (샘플·프롬프트 복사 가능)',
+      inviteTitle: '1. 초대 코드로 체험 (관리자 제공)',
+      inviteBody: '관리자가 제공한 초대 코드가 있으면 별도 API 키 없이 바로 분석 기능을 체험할 수 있어요.',
+      inviteInputLabel: '초대 코드',
+      inviteInputPlaceholder: '관리자에게 받은 초대 코드 입력',
+      inviteVerifyButton: '연결 확인',
+      inviteVerifying: '확인 중...',
+      inviteClearButton: '코드 지우기',
+      inviteClearedToast: '초대 코드를 지웠어요.',
+      inviteRelayUrlLabel: '중계 서버 URL (선택)',
+      inviteRelayUrlPlaceholder: '기본값이 설정되어 있으면 비워두세요 (https://script.google.com/...)',
+      inviteRelayMissing: '중계 서버 URL이 비어 있어요. 기본 샘플 체험, 개인 API 키, 프롬프트 복사는 바로 쓸 수 있어요.',
+      inviteStatusRemaining: (remaining) => `연결됨 · 남은 체험 ${remaining}회`,
+      inviteStatusActive: '연결됨 · 관리자 체험 모드 활성',
+      inviteStatusDisabled: '꺼짐 · 현재 관리자 체험 모드가 꺼져 있습니다.',
+      inviteStatusInvalid: '불일치 · 초대 코드를 다시 확인해 주세요.',
+      inviteStatusError: '중계 서버에 연결하지 못했어요. URL과 네트워크를 확인해 주세요.',
     },
     common: {
       close: '닫기',
@@ -460,7 +510,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       savedToTimeline: 'Saved to your private Growth Timeline.',
       errorNoKey: 'No API key is configured. Add your personal key or copy the prompt for Gemini.',
       errorInvalidKey: 'The API key was rejected or lacks permission. Please check it in the Guide.',
-      errorQuota: 'Rate limit reached briefly. Try again soon or use Copy Prompt mode.',
+      errorRelayDisabled: "Admin trial mode is currently turned off. Please enter your personal API key or use 'Copy Prompt' mode.",
+      errorInvalidInviteCode: 'The invite code does not match. Please check it again in Settings.',
+      errorQuota: "Today's free trial quota has been used up. Please use your personal API key or Copy Prompt mode.",
       errorGeneric: 'Analysis hit a snag. Please retry or copy the prompt for Gemini.',
     },
     timeline: {
@@ -536,7 +588,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       emptyContentError: 'Write at least one line before posting.',
       emptyList: 'No notes in this category yet. Pin the first one!',
       cheerLabel: 'Cheer',
-      syncNote: 'Saved locally in your browser for now. Modular service hooks are ready for future Google Sheets sync.',
+      syncNote: 'Saved locally in your browser for now. Connect a Google Sheets relay URL to enable live sharing.',
+      liveWallBadge: 'Live Wall',
+      demoWallBadge: 'Demo Preview',
+      liveWallSyncNote: 'Synced live with Google Sheets (text only).',
+      wallPostFailedToast: 'Could not post right now. Please try again shortly.',
+      wallCheerFailedToast: 'Could not update cheer right now. Please try again.',
+      loadingWall: 'Loading live notes...',
     },
     guide: {
       title: 'API & Privacy Guide',
@@ -564,8 +622,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       section3Point3: 'Feedback is strictly an educational observation and SEL conversation aid—never a clinical diagnosis.',
       activeSourceLabel: 'Active analysis source',
       activeSourceByok: 'Personal key (BYOK)',
+      activeSourceRelay: 'Invite-code trial relay',
       activeSourceServer: 'Server default key',
       activeSourceNone: 'None (Samples & Prompt Copy ready)',
+      inviteTitle: '1. Try with an Invite Code (Admin-Provided)',
+      inviteBody: 'If you have an invite code from the administrator, you can run live analysis without your own API key.',
+      inviteInputLabel: 'Invite Code',
+      inviteInputPlaceholder: 'Enter admin invite code',
+      inviteVerifyButton: 'Verify Connection',
+      inviteVerifying: 'Checking...',
+      inviteClearButton: 'Clear Code',
+      inviteClearedToast: 'Invite code removed.',
+      inviteRelayUrlLabel: 'Relay URL (Optional)',
+      inviteRelayUrlPlaceholder: 'Leave blank to use default (https://script.google.com/...)',
+      inviteRelayMissing: 'No relay URL is configured. Samples, BYOK personal keys, and Prompt Copy work out of the box.',
+      inviteStatusRemaining: (remaining) => `Connected · ${remaining} trial(s) left`,
+      inviteStatusActive: 'Connected · Trial mode active',
+      inviteStatusDisabled: 'Off · Admin trial mode is currently disabled.',
+      inviteStatusInvalid: 'Mismatch · Please check your invite code.',
+      inviteStatusError: 'Could not reach relay server. Check URL and network.',
     },
     common: {
       close: 'Close',
@@ -658,7 +733,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       savedToTimeline: '個人の成長記録に保存しました。',
       errorNoKey: 'APIキーが設定されていません。個人キーを入力するかプロンプトコピーをご利用ください。',
       errorInvalidKey: 'APIキーが無効または権限がありません。案内画面でご確認ください。',
-      errorQuota: '一時的に利用上限に達しました。少し待つかプロンプトコピーをご利用ください。',
+      errorRelayDisabled: '現在、管理者体験モードはオフになっています。個人APIキーを入力するか「プロンプトコピー」をご利用ください。',
+      errorInvalidInviteCode: '招待コードが一致しません。設定からもう一度ご確認ください。',
+      errorQuota: '本日の無料体験枠を使い切りました。個人APIキーまたはプロンプトコピーをご利用ください。',
       errorGeneric: '分析中にエラーが起きました。再試行するかプロンプトコピーをご利用ください。',
     },
     timeline: {
@@ -734,7 +811,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       emptyContentError: 'ひとこと以上入力してください。',
       emptyList: 'このカテゴリにはまだメモがありません。最初のひとことをどうぞ。',
       cheerLabel: '応援',
-      syncNote: '現在はブラウザ内に保存されます。将来的にGoogle Sheets連携へ拡張しやすい構造です。',
+      syncNote: '現在はブラウザ内に保存されます。中継URL(Google Sheets)が設定されるとリアルタイム共有に切り替わります。',
+      liveWallBadge: 'リアルタイム壁',
+      demoWallBadge: 'デモプレビュー',
+      liveWallSyncNote: 'Google Sheetsのリアルタイム壁と同期中です。(テキスト専用)',
+      wallPostFailedToast: '投稿に失敗しました。少し経ってからお試しください。',
+      wallCheerFailedToast: '応援の反映に失敗しました。少し経ってからお試しください。',
+      loadingWall: 'リアルタイム投稿を読み込み中...',
     },
     guide: {
       title: 'APIとプライバシー案内',
@@ -762,8 +845,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       section3Point3: 'すべての結果は教育的観察・対話の補助であり、臨床的な診断ではありません。',
       activeSourceLabel: '現在の分析経路',
       activeSourceByok: '個人キー(BYOK)',
+      activeSourceRelay: '招待コード体験モード',
       activeSourceServer: 'サーバー標準キー',
       activeSourceNone: '未設定 (サンプル・コピー可)',
+      inviteTitle: '1. 招待コードで体験 (管理者提供)',
+      inviteBody: '管理者から提供された招待コードがあれば、個人APIキーなしで分析を体験できます。',
+      inviteInputLabel: '招待コード',
+      inviteInputPlaceholder: '管理者からもらった招待コードを入力',
+      inviteVerifyButton: '接続確認',
+      inviteVerifying: '確認中...',
+      inviteClearButton: 'コードを削除',
+      inviteClearedToast: '招待コードを削除しました。',
+      inviteRelayUrlLabel: '中継サーバーURL (任意)',
+      inviteRelayUrlPlaceholder: '既定値を使う場合は空欄 (https://script.google.com/...)',
+      inviteRelayMissing: '中継URLが未設定です。サンプル・個人キー・プロンプトコピーはそのまま使えます。',
+      inviteStatusRemaining: (remaining) => `接続中 · 残り ${remaining}回`,
+      inviteStatusActive: '接続中 · 体験モード有効',
+      inviteStatusDisabled: 'オフ · 現在、管理者体験モードは停止中です。',
+      inviteStatusInvalid: '不一致 · 招待コードをもう一度ご確認ください。',
+      inviteStatusError: '中継サーバーに接続できませんでした。URLと通信をご確認ください。',
     },
     common: {
       close: '閉じる',

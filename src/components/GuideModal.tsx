@@ -1,5 +1,22 @@
 import { useEffect, useState } from 'react';
-import { CheckSquare, ExternalLink, KeyRound, ShieldAlert, X } from 'lucide-react';
+import {
+  CheckSquare,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  ShieldAlert,
+  Ticket,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_RELAY_URL,
+  getCustomRelayUrl,
+  getEffectiveRelayUrl,
+  isValidHttpsUrl,
+  saveCustomRelayUrl,
+  saveInviteCode,
+  verifyInviteCode,
+} from '../config/relayConfig';
 import { CORE_REFERENCES, THEORY_META } from '../data/theoryKnowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { Language } from '../types';
@@ -9,26 +26,47 @@ interface GuideModalProps {
   language: Language;
   hasServerKey: boolean;
   userApiKey: string;
+  inviteCode: string;
   onSaveUserApiKey: (key: string) => void;
+  onSaveInviteCode: (code: string) => void;
+  onRelayUrlChange: () => void;
   onClose: () => void;
   onToast: (message: string) => void;
 }
+
+type VerifyBadge =
+  | { kind: 'remaining'; count: number }
+  | { kind: 'active' }
+  | { kind: 'disabled' }
+  | { kind: 'invalid' }
+  | { kind: 'error' }
+  | null;
 
 export function GuideModal({
   open,
   language,
   hasServerKey,
   userApiKey,
+  inviteCode,
   onSaveUserApiKey,
+  onSaveInviteCode,
+  onRelayUrlChange,
   onClose,
   onToast,
 }: GuideModalProps) {
   const t = TRANSLATIONS[language];
   const [draftKey, setDraftKey] = useState(userApiKey);
+  const [draftInvite, setDraftInvite] = useState(inviteCode);
+  const [draftRelayUrl, setDraftRelayUrl] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [verifyBadge, setVerifyBadge] = useState<VerifyBadge>(null);
 
   useEffect(() => {
     setDraftKey(userApiKey);
-  }, [userApiKey, open]);
+    setDraftInvite(inviteCode);
+    setDraftRelayUrl(getCustomRelayUrl());
+    setVerifyBadge(null);
+  }, [userApiKey, inviteCode, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -41,22 +79,99 @@ export function GuideModal({
 
   if (!open) return null;
 
+  const effectiveRelayUrl =
+    draftRelayUrl.trim() && isValidHttpsUrl(draftRelayUrl)
+      ? draftRelayUrl.trim()
+      : getEffectiveRelayUrl();
+
   const activeSourceLabel = userApiKey.trim()
     ? t.guide.activeSourceByok
-    : hasServerKey
-      ? t.guide.activeSourceServer
-      : t.guide.activeSourceNone;
+    : effectiveRelayUrl && inviteCode.trim()
+      ? t.guide.activeSourceRelay
+      : hasServerKey
+        ? t.guide.activeSourceServer
+        : t.guide.activeSourceNone;
 
-  const handleSave = () => {
+  const handleSaveKey = () => {
     const trimmed = draftKey.trim();
     onSaveUserApiKey(trimmed);
     onToast(trimmed ? t.guide.byokSavedToast : t.guide.byokClearedToast);
   };
 
-  const handleClear = () => {
+  const handleClearKey = () => {
     setDraftKey('');
     onSaveUserApiKey('');
     onToast(t.guide.byokClearedToast);
+  };
+
+  const handleVerifyInvite = async () => {
+    const cleanedRelay = draftRelayUrl.trim();
+    if (cleanedRelay && isValidHttpsUrl(cleanedRelay)) {
+      saveCustomRelayUrl(cleanedRelay);
+      onRelayUrlChange();
+    } else if (!cleanedRelay) {
+      saveCustomRelayUrl('');
+      onRelayUrlChange();
+    }
+
+    const cleanedCode = draftInvite.trim();
+    const targetUrl =
+      cleanedRelay && isValidHttpsUrl(cleanedRelay)
+        ? cleanedRelay
+        : DEFAULT_RELAY_URL;
+
+    if (!targetUrl || !isValidHttpsUrl(targetUrl)) {
+      setVerifyBadge({ kind: 'error' });
+      return;
+    }
+    if (!cleanedCode) {
+      setVerifyBadge({ kind: 'invalid' });
+      return;
+    }
+
+    setIsVerifying(true);
+    setVerifyBadge(null);
+    const res = await verifyInviteCode(cleanedCode, targetUrl);
+    setIsVerifying(false);
+
+    if (res.ok && res.data) {
+      if (res.data.enabled === false) {
+        setVerifyBadge({ kind: 'disabled' });
+        return;
+      }
+      saveInviteCode(cleanedCode);
+      onSaveInviteCode(cleanedCode);
+      const rem =
+        typeof res.data.remaining === 'number'
+          ? res.data.remaining
+          : typeof res.data.remainingCount === 'number'
+            ? res.data.remainingCount
+            : null;
+      if (rem !== null) {
+        setVerifyBadge({ kind: 'remaining', count: rem });
+      } else {
+        setVerifyBadge({ kind: 'active' });
+      }
+      return;
+    }
+
+    if (res.code === 'RELAY_DISABLED') {
+      setVerifyBadge({ kind: 'disabled' });
+    } else if (res.code === 'INVALID_INVITE_CODE') {
+      setVerifyBadge({ kind: 'invalid' });
+    } else if (res.code === 'QUOTA_EXCEEDED') {
+      setVerifyBadge({ kind: 'remaining', count: 0 });
+    } else {
+      setVerifyBadge({ kind: 'error' });
+    }
+  };
+
+  const handleClearInvite = () => {
+    setDraftInvite('');
+    setVerifyBadge(null);
+    saveInviteCode('');
+    onSaveInviteCode('');
+    onToast(t.guide.inviteClearedToast);
   };
 
   return (
@@ -94,29 +209,128 @@ export function GuideModal({
             <span className="font-bold text-[#111111]">{activeSourceLabel}</span>
           </div>
 
-          {/* Section 1: Try without a key */}
-          <section className="space-y-2 border-b border-[#E2E8F0] pb-5">
+          {/* Section ①: Admin-provided Invite Code (Apps Script Relay) */}
+          <section className="space-y-2.5 border-b border-[#E2E8F0] pb-5">
             <h3 className="flex items-center gap-2 text-[15px] font-bold text-[#111111]">
-              <CheckSquare className="h-4 w-4 shrink-0 text-[#2563EB]" />
-              <span>{t.guide.section1Title}</span>
+              <Ticket className="h-4 w-4 shrink-0 text-[#2563EB]" />
+              <span>{t.guide.inviteTitle}</span>
             </h3>
-            <p className="pl-6 text-[13.5px] text-[#555555]">{t.guide.section1Body}</p>
-            <ul className="list-disc space-y-1 pl-10 text-[13.5px] text-[#1F2937]">
-              <li>{t.guide.section1Step1}</li>
-              <li>{t.guide.section1Step2}</li>
-            </ul>
+            <p className="pl-6 text-[13.5px] text-[#555555]">{t.guide.inviteBody}</p>
+
+            <div className="space-y-2.5 pl-6 pt-1">
+              <div className="space-y-1">
+                <label
+                  htmlFor="invite-code-input"
+                  className="block text-[12px] font-bold text-[#52606D]"
+                >
+                  {t.guide.inviteInputLabel}
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="invite-code-input"
+                    type="text"
+                    autoComplete="off"
+                    value={draftInvite}
+                    onChange={(e) => {
+                      setDraftInvite(e.target.value);
+                      setVerifyBadge(null);
+                    }}
+                    placeholder={t.guide.inviteInputPlaceholder}
+                    className="index-input h-10 flex-1 px-3 text-xs font-semibold"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={isVerifying}
+                      onClick={handleVerifyInvite}
+                      className="btn-primary-blue inline-flex min-h-[40px] items-center justify-center gap-1.5 px-4 py-1.5 text-xs whitespace-nowrap"
+                    >
+                      {isVerifying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>
+                        {isVerifying ? t.guide.inviteVerifying : t.guide.inviteVerifyButton}
+                      </span>
+                    </button>
+                    {(inviteCode || draftInvite) && (
+                      <button
+                        type="button"
+                        onClick={handleClearInvite}
+                        className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs whitespace-nowrap"
+                      >
+                        {t.guide.inviteClearButton}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Relay URL override */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="relay-url-input"
+                  className="block text-[11.5px] font-bold text-[#52606D]"
+                >
+                  {t.guide.inviteRelayUrlLabel}
+                </label>
+                <input
+                  id="relay-url-input"
+                  type="url"
+                  autoComplete="off"
+                  value={draftRelayUrl}
+                  onChange={(e) => setDraftRelayUrl(e.target.value)}
+                  onBlur={() => {
+                    const cleaned = draftRelayUrl.trim();
+                    if (!cleaned || isValidHttpsUrl(cleaned)) {
+                      saveCustomRelayUrl(cleaned);
+                      onRelayUrlChange();
+                    }
+                  }}
+                  placeholder={t.guide.inviteRelayUrlPlaceholder}
+                  className="index-input h-9 w-full px-3 text-[12px] font-mono"
+                />
+              </div>
+
+              {!effectiveRelayUrl && (
+                <p className="text-[12px] text-[#555555]">{t.guide.inviteRelayMissing}</p>
+              )}
+
+              {verifyBadge && (
+                <div
+                  role="status"
+                  className={`inline-flex items-center rounded-[5px] border px-2.5 py-1 text-[12px] font-bold ${
+                    verifyBadge.kind === 'active' ||
+                    (verifyBadge.kind === 'remaining' && verifyBadge.count > 0)
+                      ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : verifyBadge.kind === 'disabled'
+                        ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#475569]'
+                        : 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]'
+                  }`}
+                >
+                  {verifyBadge.kind === 'remaining'
+                    ? t.guide.inviteStatusRemaining(verifyBadge.count)
+                    : verifyBadge.kind === 'active'
+                      ? t.guide.inviteStatusActive
+                      : verifyBadge.kind === 'disabled'
+                        ? t.guide.inviteStatusDisabled
+                        : verifyBadge.kind === 'invalid'
+                          ? t.guide.inviteStatusInvalid
+                          : t.guide.inviteStatusError}
+                </div>
+              )}
+            </div>
           </section>
 
-          {/* Section 2: BYOK */}
+          {/* Section ②: BYOK Personal Gemini API Key */}
           <section className="space-y-2.5 border-b border-[#E2E8F0] pb-5">
             <h3 className="flex items-center gap-2 text-[15px] font-bold text-[#111111]">
               <KeyRound className="h-4 w-4 shrink-0 text-[#111111]" />
               <span>{t.guide.section2Title}</span>
             </h3>
             <p className="pl-6 text-[13.5px] text-[#555555]">{t.guide.section2Body}</p>
-            <p className="pl-6 text-[12.5px] font-semibold text-[#111111]">
-              {hasServerKey ? t.guide.serverKeyReady : t.guide.serverKeyMissing}
-            </p>
+            {hasServerKey && (
+              <p className="pl-6 text-[12.5px] font-semibold text-[#111111]">
+                {t.guide.serverKeyReady}
+              </p>
+            )}
             {userApiKey.trim() && (
               <p className="pl-6 text-[12.5px] font-bold text-[#1D4ED8]">{t.guide.byokActive}</p>
             )}
@@ -138,7 +352,7 @@ export function GuideModal({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={handleSave}
+                    onClick={handleSaveKey}
                     className="btn-primary-dark min-h-[40px] px-4 py-1.5 text-xs whitespace-nowrap"
                   >
                     {t.guide.byokSave}
@@ -146,7 +360,7 @@ export function GuideModal({
                   {userApiKey && (
                     <button
                       type="button"
-                      onClick={handleClear}
+                      onClick={handleClearKey}
                       className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs whitespace-nowrap"
                     >
                       {t.guide.byokClear}
@@ -166,7 +380,20 @@ export function GuideModal({
             </div>
           </section>
 
-          {/* Section 3: Privacy & Ethics */}
+          {/* Section ③: Try Without a Key */}
+          <section className="space-y-2 border-b border-[#E2E8F0] pb-5">
+            <h3 className="flex items-center gap-2 text-[15px] font-bold text-[#111111]">
+              <CheckSquare className="h-4 w-4 shrink-0 text-[#2563EB]" />
+              <span>{t.guide.section1Title}</span>
+            </h3>
+            <p className="pl-6 text-[13.5px] text-[#555555]">{t.guide.section1Body}</p>
+            <ul className="list-disc space-y-1 pl-10 text-[13.5px] text-[#1F2937]">
+              <li>{t.guide.section1Step1}</li>
+              <li>{t.guide.section1Step2}</li>
+            </ul>
+          </section>
+
+          {/* Privacy & Ethics */}
           <section className="memo-block space-y-2">
             <h3 className="flex items-center gap-2 text-[15px] font-bold text-[#111111]">
               <ShieldAlert className="h-4 w-4 shrink-0 text-[#C83E3E]" />

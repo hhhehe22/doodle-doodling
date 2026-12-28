@@ -29,6 +29,7 @@ import type {
   SampleSvgId,
   TimelineEntry,
 } from '../types';
+import { runArtworkAnalysis } from '../utils/aiClient';
 import { buildStandalonePrompt, processArtworkImage } from '../utils/imageUtils';
 import { SampleArtworkSvg } from './SampleArtworkSvg';
 
@@ -36,6 +37,7 @@ interface AnalyzeTabProps {
   language: Language;
   timelineEntries: TimelineEntry[];
   userApiKey: string;
+  hasServerKey: boolean;
   resetSignal: number;
   prefillTarget?: { code: string; gradeGroup: GradeGroup; nonce: number } | null;
   onSaveEntry: (entry: TimelineEntry) => boolean;
@@ -63,6 +65,7 @@ export function AnalyzeTab({
   language,
   timelineEntries,
   userApiKey,
+  hasServerKey,
   resetSignal,
   prefillTarget,
   onSaveEntry,
@@ -247,50 +250,50 @@ export function AnalyzeTab({
     const priorEntries = getPreviousHistoryForCode(studentCode).slice(-5);
 
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (userApiKey.trim()) {
-        headers['x-gemini-api-key'] = userApiKey.trim();
-      }
-
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          language,
-          gradeGroup,
-          studentCode: studentCode.trim() || 'Anonymous',
-          emotions,
-          processTraces,
-          teacherNote,
-          imageDataUrl: imageDataUrl || undefined,
-          sampleDescription: !imageDataUrl && activeSample ? activeSample.descriptionForPrompt : undefined,
-          previousHistory: priorEntries.map((entry) => ({
-            date: entry.date,
-            gradeGroup: entry.gradeGroup,
-            emotions: entry.emotions,
-            processTraces: entry.processTraces,
-            teacherNote: entry.teacherNote,
-            savedEmpathy: entry.analysis.empathy_prompt,
-            savedPraise: entry.analysis.process_praise,
-          })),
-        }),
+      const outcome = await runArtworkAnalysis({
+        language,
+        gradeGroup,
+        studentCode: studentCode.trim() || 'Anonymous',
+        emotions,
+        processTraces,
+        teacherNote,
+        imageDataUrl: imageDataUrl || undefined,
+        sampleDescription:
+          !imageDataUrl && activeSample ? activeSample.descriptionForPrompt : undefined,
+        previousHistory: priorEntries.map((entry) => ({
+          date: entry.date,
+          gradeGroup: entry.gradeGroup,
+          emotions: entry.emotions,
+          processTraces: entry.processTraces,
+          teacherNote: entry.teacherNote,
+          savedEmpathy: entry.analysis.empathy_prompt,
+          savedPraise: entry.analysis.process_praise,
+        })),
+        userApiKey,
+        hasServerKey,
       });
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (data.code === 'NO_API_KEY') {
+      if (!outcome.ok || !outcome.data) {
+        if (outcome.code === 'NO_API_KEY') {
           setErrorMsg(t.analyze.errorNoKey);
           onRequireKeyGuide();
           return;
         }
-        if (data.code === 'INVALID_API_KEY') {
+        if (outcome.code === 'INVALID_API_KEY') {
           setErrorMsg(t.analyze.errorInvalidKey);
           onRequireKeyGuide();
           return;
         }
-        if (data.code === 'QUOTA_EXCEEDED') {
+        if (outcome.code === 'RELAY_DISABLED') {
+          setErrorMsg(t.analyze.errorRelayDisabled);
+          return;
+        }
+        if (outcome.code === 'INVALID_INVITE_CODE') {
+          setErrorMsg(t.analyze.errorInvalidInviteCode);
+          onRequireKeyGuide();
+          return;
+        }
+        if (outcome.code === 'QUOTA_EXCEEDED') {
           setErrorMsg(t.analyze.errorQuota);
           return;
         }
@@ -298,7 +301,7 @@ export function AnalyzeTab({
         return;
       }
 
-      setResult(data.result as AnalysisResult);
+      setResult(outcome.data);
       setResultMode('live');
       setEditableNote(teacherNote);
       setShowTheory(false);

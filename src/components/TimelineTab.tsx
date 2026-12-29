@@ -213,6 +213,10 @@ export function TimelineTab({
           setSummaryError(t.analyze.errorQuota);
           return;
         }
+        if (outcome.code === 'SERVICE_UNAVAILABLE') {
+          setSummaryError(t.analyze.errorServiceUnavailable);
+          return;
+        }
         setSummaryError(t.analyze.errorGeneric);
         return;
       }

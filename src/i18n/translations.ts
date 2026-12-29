@@ -70,6 +70,8 @@ export interface Translations {
     errorRelayDisabled: string;
     errorInvalidInviteCode: string;
     errorQuota: string;
+    errorServiceUnavailable: string;
+    retryButton: string;
     errorGeneric: string;
   };
   timeline: {
@@ -328,6 +330,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       errorRelayDisabled: "현재 관리자 체험 모드가 꺼져 있습니다. 개인 API 키를 입력하거나 '프롬프트 복사' 모드를 이용해 주세요.",
       errorInvalidInviteCode: '초대 코드가 일치하지 않습니다. 설정에서 다시 확인해 주세요.',
       errorQuota: '오늘의 무료 체험 한도가 모두 소진되었습니다. 개인 API 키 또는 프롬프트 복사 모드를 이용해 주세요.',
+      errorServiceUnavailable: 'AI 서버 요청이 많아 일시적으로 지연되고 있어요. 잠시 후 다시 시도하거나, 아래 프롬프트 복사를 이용해 주세요.',
+      retryButton: '다시 시도하기',
       errorGeneric: '분석 중 문제가 생겼어요. 다시 시도하거나 프롬프트 복사를 이용해 주세요.',
     },
     timeline: {
@@ -589,6 +593,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       errorRelayDisabled: "Admin trial mode is currently turned off. Please enter your personal API key or use 'Copy Prompt' mode.",
       errorInvalidInviteCode: 'The invite code does not match. Please check it again in Settings.',
       errorQuota: "Today's free trial quota has been used up. Please use your personal API key or Copy Prompt mode.",
+      errorServiceUnavailable: 'The AI server is temporarily busy due to high demand. Please try again in a moment, or use Copy Prompt below.',
+      retryButton: 'Try Again',
       errorGeneric: 'Analysis hit a snag. Please retry or copy the prompt for Gemini.',
     },
     timeline: {
@@ -850,6 +856,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       errorRelayDisabled: '現在、管理者体験モードはオフになっています。個人APIキーを入力するか「プロンプトコピー」をご利用ください。',
       errorInvalidInviteCode: '招待コードが一致しません。設定からもう一度ご確認ください。',
       errorQuota: '本日の無料体験枠を使い切りました。個人APIキーまたはプロンプトコピーをご利用ください。',
+      errorServiceUnavailable: 'AIサーバーへのリクエストが集中し、一時的に遅延しています。しばらくして再試行するか、下のプロンプトコピーをご利用ください。',
+      retryButton: 'もう一度試す',
       errorGeneric: '分析中にエラーが起きました。再試行するかプロンプトコピーをご利用ください。',
     },
     timeline: {

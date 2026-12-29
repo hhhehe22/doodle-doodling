@@ -118,6 +118,7 @@ export type AiErrorCode =
   | 'RELAY_DISABLED'
   | 'INVALID_INVITE_CODE'
   | 'QUOTA_EXCEEDED'
+  | 'SERVICE_UNAVAILABLE'
   | 'UPSTREAM_ERROR';
 
 export interface AiCallOutcome<T> {
@@ -150,9 +151,9 @@ function parseJsonObject(raw: unknown): Record<string, unknown> | null {
 }
 
 function classifySdkError(error: unknown): AiErrorCode {
-  const err = error as { status?: number; message?: string } | undefined;
+  const err = error as { status?: number; code?: number | string; message?: string } | undefined;
   const msg = typeof err?.message === 'string' ? err.message : '';
-  const status = typeof err?.status === 'number' ? err.status : 0;
+  const status = typeof err?.status === 'number' ? err.status : typeof err?.code === 'number' ? err.code : 0;
   if (
     status === 401 ||
     status === 403 ||
@@ -163,15 +164,71 @@ function classifySdkError(error: unknown): AiErrorCode {
   if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate limit/i.test(msg)) {
     return 'QUOTA_EXCEEDED';
   }
+  if (
+    status === 503 ||
+    /UNAVAILABLE|high demand|overloaded|temporarily unavailable|\b503\b/i.test(msg)
+  ) {
+    return 'SERVICE_UNAVAILABLE';
+  }
   return 'UPSTREAM_ERROR';
 }
 
 function mapRelayErrorCode(code?: string): AiErrorCode {
   if (code === 'RELAY_DISABLED') return 'RELAY_DISABLED';
   if (code === 'INVALID_INVITE_CODE') return 'INVALID_INVITE_CODE';
-  if (code === 'QUOTA_EXCEEDED') return 'QUOTA_EXCEEDED';
+  if (code === 'QUOTA_EXCEEDED' || code === '429' || code === 'RESOURCE_EXHAUSTED') {
+    return 'QUOTA_EXCEEDED';
+  }
+  if (
+    code === 'SERVICE_UNAVAILABLE' ||
+    code === '503' ||
+    code === 'UNAVAILABLE' ||
+    code === 'OVERLOADED'
+  ) {
+    return 'SERVICE_UNAVAILABLE';
+  }
   if (code === 'INVALID_API_KEY') return 'INVALID_API_KEY';
   return 'UPSTREAM_ERROR';
+}
+
+function hasEmbeddedError(obj: Record<string, unknown>): AiErrorCode | null {
+  if (!obj.error) return null;
+  if (typeof obj.error === 'string') {
+    if (/503|UNAVAILABLE|overloaded|high demand/i.test(obj.error)) return 'SERVICE_UNAVAILABLE';
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(obj.error)) return 'QUOTA_EXCEEDED';
+    return 'UPSTREAM_ERROR';
+  }
+  if (typeof obj.error === 'object' && obj.error !== null) {
+    const errObj = obj.error as Record<string, unknown>;
+    const code = String(errObj.status ?? errObj.code ?? '').toUpperCase();
+    const msg = typeof errObj.message === 'string' ? errObj.message : '';
+    if (code === '503' || code === 'UNAVAILABLE' || /503|overloaded|high demand/i.test(msg)) {
+      return 'SERVICE_UNAVAILABLE';
+    }
+    if (code === '429' || code === 'RESOURCE_EXHAUSTED' || /quota|rate limit/i.test(msg)) {
+      return 'QUOTA_EXCEEDED';
+    }
+    return 'UPSTREAM_ERROR';
+  }
+  return 'UPSTREAM_ERROR';
+}
+
+function hasAllRequiredAnalysisFields(res: AnalysisResult): boolean {
+  return (
+    res.empathy_prompt.trim().length > 0 &&
+    res.process_praise.trim().length > 0 &&
+    res.next_step.trim().length > 0 &&
+    res.sel_question.trim().length > 0
+  );
+}
+
+function hasAllRequiredSummaryFields(res: GrowthSummaryResult): boolean {
+  return (
+    res.overview.trim().length > 0 &&
+    res.emotional_shift.trim().length > 0 &&
+    res.process_growth.trim().length > 0 &&
+    res.next_class_tip.trim().length > 0
+  );
 }
 
 function normalizeAnalysisResult(
@@ -304,7 +361,13 @@ Return strictly valid JSON following the schema. Write every field naturally in 
       });
       const parsed = parseJsonObject(interaction.output_text);
       if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-      return { ok: true, data: normalizeAnalysisResult(parsed, hasHistory), source: 'byok' };
+      const embeddedErr = hasEmbeddedError(parsed);
+      if (embeddedErr) return { ok: false, code: embeddedErr };
+      const normalized = normalizeAnalysisResult(parsed, hasHistory);
+      if (!hasAllRequiredAnalysisFields(normalized)) {
+        return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      }
+      return { ok: true, data: normalized, source: 'byok' };
     } catch (error) {
       return { ok: false, code: classifySdkError(error) };
     }
@@ -331,8 +394,14 @@ Return strictly valid JSON following the schema. Write every field naturally in 
     const candidate =
       res.data.result ?? res.data.data ?? res.data.text ?? res.data.output ?? res.data;
     const parsed = parseJsonObject(candidate);
-    if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-    return { ok: true, data: normalizeAnalysisResult(parsed, hasHistory), source: 'relay' };
+    if (!parsed) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+    const embeddedErr = hasEmbeddedError(parsed);
+    if (embeddedErr) return { ok: false, code: embeddedErr };
+    const normalized = normalizeAnalysisResult(parsed, hasHistory);
+    if (!hasAllRequiredAnalysisFields(normalized)) {
+      return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+    }
+    return { ok: true, data: normalized, source: 'relay' };
   }
 
   // Priority 3: Optional server route fallback if running in Express host with server key
@@ -355,11 +424,18 @@ Return strictly valid JSON following the schema. Write every field naturally in 
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 503) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
         return { ok: false, code: mapRelayErrorCode(json?.code) };
       }
       const parsed = parseJsonObject(json?.result);
-      if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-      return { ok: true, data: normalizeAnalysisResult(parsed, hasHistory), source: 'server' };
+      if (!parsed) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      const embeddedErr = hasEmbeddedError(parsed);
+      if (embeddedErr) return { ok: false, code: embeddedErr };
+      const normalized = normalizeAnalysisResult(parsed, hasHistory);
+      if (!hasAllRequiredAnalysisFields(normalized)) {
+        return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      }
+      return { ok: true, data: normalized, source: 'server' };
     } catch {
       return { ok: false, code: 'UPSTREAM_ERROR' };
     }
@@ -415,7 +491,13 @@ ${safeEntries.join('\n')}`;
       });
       const parsed = parseJsonObject(interaction.output_text);
       if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-      return { ok: true, data: normalizeSummaryResult(parsed), source: 'byok' };
+      const embeddedErr = hasEmbeddedError(parsed);
+      if (embeddedErr) return { ok: false, code: embeddedErr };
+      const normalized = normalizeSummaryResult(parsed);
+      if (!hasAllRequiredSummaryFields(normalized)) {
+        return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      }
+      return { ok: true, data: normalized, source: 'byok' };
     } catch (error) {
       return { ok: false, code: classifySdkError(error) };
     }
@@ -440,8 +522,14 @@ ${safeEntries.join('\n')}`;
     const candidate =
       res.data.summary ?? res.data.result ?? res.data.data ?? res.data.text ?? res.data;
     const parsed = parseJsonObject(candidate);
-    if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-    return { ok: true, data: normalizeSummaryResult(parsed), source: 'relay' };
+    if (!parsed) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+    const embeddedErr = hasEmbeddedError(parsed);
+    if (embeddedErr) return { ok: false, code: embeddedErr };
+    const normalized = normalizeSummaryResult(parsed);
+    if (!hasAllRequiredSummaryFields(normalized)) {
+      return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+    }
+    return { ok: true, data: normalized, source: 'relay' };
   }
 
   // Priority 3: Optional Express server fallback
@@ -458,11 +546,18 @@ ${safeEntries.join('\n')}`;
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 503) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
         return { ok: false, code: mapRelayErrorCode(json?.code) };
       }
       const parsed = parseJsonObject(json?.summary);
-      if (!parsed) return { ok: false, code: 'UPSTREAM_ERROR' };
-      return { ok: true, data: normalizeSummaryResult(parsed), source: 'server' };
+      if (!parsed) return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      const embeddedErr = hasEmbeddedError(parsed);
+      if (embeddedErr) return { ok: false, code: embeddedErr };
+      const normalized = normalizeSummaryResult(parsed);
+      if (!hasAllRequiredSummaryFields(normalized)) {
+        return { ok: false, code: 'SERVICE_UNAVAILABLE' };
+      }
+      return { ok: true, data: normalized, source: 'server' };
     } catch {
       return { ok: false, code: 'UPSTREAM_ERROR' };
     }

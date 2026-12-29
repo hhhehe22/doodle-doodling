@@ -117,25 +117,76 @@ export async function postToRelay<T = Record<string, unknown>>(
       };
     }
 
-    if (parsed.ok === false || (typeof parsed.error === 'string' && parsed.error)) {
-      return {
-        ok: false,
-        code: typeof parsed.code === 'string' ? parsed.code : 'RELAY_ERROR',
-        message:
-          typeof parsed.message === 'string'
-            ? parsed.message
-            : typeof parsed.error === 'string'
-              ? parsed.error
-              : 'Relay request failed.',
-        data: parsed as T,
-      };
-    }
+    const nestedObj =
+      parsed.result && typeof parsed.result === 'object' && !Array.isArray(parsed.result)
+        ? (parsed.result as Record<string, unknown>)
+        : parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)
+          ? (parsed.data as Record<string, unknown>)
+          : null;
 
-    if (!response.ok) {
+    const rawError = parsed.error ?? nestedObj?.error;
+    const errObj =
+      rawError && typeof rawError === 'object' && !Array.isArray(rawError)
+        ? (rawError as Record<string, unknown>)
+        : null;
+
+    const statusNum =
+      typeof parsed.status === 'number'
+        ? parsed.status
+        : typeof parsed.httpStatus === 'number'
+          ? parsed.httpStatus
+          : typeof errObj?.code === 'number'
+            ? errObj.code
+            : typeof parsed.code === 'number'
+              ? parsed.code
+              : response.status;
+
+    const rawCodeStr = String(parsed.code ?? errObj?.status ?? errObj?.code ?? '').toUpperCase();
+    const rawMessageStr =
+      typeof parsed.message === 'string'
+        ? parsed.message
+        : typeof rawError === 'string'
+          ? rawError
+          : typeof errObj?.message === 'string'
+            ? errObj.message
+            : '';
+
+    const isOverloadError =
+      statusNum === 503 ||
+      rawCodeStr === '503' ||
+      rawCodeStr === 'UNAVAILABLE' ||
+      rawCodeStr === 'SERVICE_UNAVAILABLE' ||
+      rawCodeStr === 'OVERLOADED' ||
+      /high demand|overloaded|temporarily unavailable|\b503\b/i.test(rawMessageStr);
+
+    const isQuotaError =
+      statusNum === 429 ||
+      rawCodeStr === '429' ||
+      rawCodeStr === 'RESOURCE_EXHAUSTED' ||
+      rawCodeStr === 'QUOTA_EXCEEDED';
+
+    if (
+      parsed.ok === false ||
+      Boolean(rawError) ||
+      !response.ok ||
+      statusNum >= 400 ||
+      isOverloadError ||
+      isQuotaError
+    ) {
+      const normalizedCode = isOverloadError
+        ? 'SERVICE_UNAVAILABLE'
+        : isQuotaError
+          ? 'QUOTA_EXCEEDED'
+          : typeof parsed.code === 'string' && parsed.code
+            ? parsed.code
+            : !response.ok
+              ? 'HTTP_ERROR'
+              : 'RELAY_ERROR';
+
       return {
         ok: false,
-        code: typeof parsed.code === 'string' ? parsed.code : 'HTTP_ERROR',
-        message: typeof parsed.message === 'string' ? parsed.message : 'Relay HTTP error.',
+        code: normalizedCode,
+        message: rawMessageStr || 'Relay request failed.',
         data: parsed as T,
       };
     }

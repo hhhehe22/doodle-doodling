@@ -93,6 +93,7 @@ export function AnalyzeTab({
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorCanRetry, setErrorCanRetry] = useState(false);
   const [resultMode, setResultMode] = useState<'none' | 'sample' | 'live'>('none');
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [editableNote, setEditableNote] = useState('');
@@ -258,6 +259,7 @@ export function AnalyzeTab({
     }
 
     setErrorMsg(null);
+    setErrorCanRetry(false);
     setIsAnalyzing(true);
     setJustSaved(false);
 
@@ -287,7 +289,16 @@ export function AnalyzeTab({
         hasServerKey,
       });
 
-      if (!outcome.ok || !outcome.data) {
+      const isComplete =
+        Boolean(outcome.data) &&
+        outcome.data!.empathy_prompt.trim().length > 0 &&
+        outcome.data!.process_praise.trim().length > 0 &&
+        outcome.data!.next_step.trim().length > 0 &&
+        outcome.data!.sel_question.trim().length > 0;
+
+      if (!outcome.ok || !outcome.data || !isComplete) {
+        setResult(null);
+        setResultMode('none');
         if (outcome.code === 'NO_API_KEY') {
           setErrorMsg(t.analyze.errorNoKey);
           onRequireKeyGuide();
@@ -311,7 +322,13 @@ export function AnalyzeTab({
           setErrorMsg(t.analyze.errorQuota);
           return;
         }
+        if (outcome.code === 'SERVICE_UNAVAILABLE' || (outcome.ok && !isComplete)) {
+          setErrorMsg(t.analyze.errorServiceUnavailable);
+          setErrorCanRetry(true);
+          return;
+        }
         setErrorMsg(t.analyze.errorGeneric);
+        setErrorCanRetry(true);
         return;
       }
 
@@ -320,7 +337,10 @@ export function AnalyzeTab({
       setEditableNote(teacherNote);
       setShowTheory(false);
     } catch {
-      setErrorMsg(t.analyze.errorGeneric);
+      setResult(null);
+      setResultMode('none');
+      setErrorMsg(t.analyze.errorServiceUnavailable);
+      setErrorCanRetry(true);
     } finally {
       setIsAnalyzing(false);
     }
@@ -721,9 +741,19 @@ export function AnalyzeTab({
             {errorMsg && (
               <div
                 role="alert"
-                className="mt-3 rounded-[6px] border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
+                className="mt-3 space-y-2.5 rounded-[6px] border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-3 text-xs font-semibold leading-relaxed text-[#991B1B]"
               >
-                {errorMsg}
+                <p>{errorMsg}</p>
+                {errorCanRetry && (
+                  <button
+                    type="button"
+                    disabled={isAnalyzing}
+                    onClick={handleAnalyze}
+                    className="btn-secondary inline-flex min-h-[34px] items-center justify-center px-3 py-1 text-xs text-[#111111]"
+                  >
+                    {t.analyze.retryButton}
+                  </button>
+                )}
               </div>
             )}
 

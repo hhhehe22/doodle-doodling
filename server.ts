@@ -115,6 +115,16 @@ function classifyGeminiError(error: unknown): { status: number; code: string; me
       message: 'API rate limit or quota exceeded. Please wait briefly or use Prompt Copy mode.',
     };
   }
+  if (
+    statusHint === 503 ||
+    /UNAVAILABLE|high demand|overloaded|temporarily unavailable|\b503\b/i.test(rawMessage)
+  ) {
+    return {
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'AI server is temporarily busy due to high demand. Please retry shortly.',
+    };
+  }
   if (statusHint === 404 || /NOT_FOUND/i.test(rawMessage)) {
     return {
       status: 404,
@@ -373,6 +383,19 @@ Return strictly valid JSON following the schema. Write every field naturally in 
         casel_note: cleanString(parsed.casel_note, 1000),
       };
 
+      if (
+        !result.empathy_prompt ||
+        !result.process_praise ||
+        !result.next_step ||
+        !result.sel_question
+      ) {
+        res.status(503).json({
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Model returned incomplete feedback. Please try again shortly.',
+        });
+        return;
+      }
+
       res.json({ result, keySource: keyInfo.source });
     } catch (error) {
       const classified = classifyGeminiError(error);
@@ -466,13 +489,28 @@ ${safeEntries.join('\n')}`;
         return;
       }
 
+      const summary = {
+        overview: cleanString(parsed.overview, 800),
+        emotional_shift: cleanString(parsed.emotional_shift, 600),
+        process_growth: cleanString(parsed.process_growth, 600),
+        next_class_tip: cleanString(parsed.next_class_tip, 600),
+      };
+
+      if (
+        !summary.overview ||
+        !summary.emotional_shift ||
+        !summary.process_growth ||
+        !summary.next_class_tip
+      ) {
+        res.status(503).json({
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Model returned incomplete summary. Please try again shortly.',
+        });
+        return;
+      }
+
       res.json({
-        summary: {
-          overview: cleanString(parsed.overview, 800),
-          emotional_shift: cleanString(parsed.emotional_shift, 600),
-          process_growth: cleanString(parsed.process_growth, 600),
-          next_class_tip: cleanString(parsed.next_class_tip, 600),
-        },
+        summary,
         keySource: keyInfo.source,
       });
     } catch (error) {
